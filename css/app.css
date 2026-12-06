@@ -89,7 +89,10 @@ body[data-stage="5"] .plain, body[data-stage="6"] .plain, body[data-view="portal
 .prize { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 18px 0; }
 .prize .find { width: 84px; height: 84px; margin: 0; }
 
-.hello { text-align: center; margin-top: 18px; }
+.hello, .addkid { text-align: center; margin-top: 18px; }
+.sign:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 9px); }
+.stack { display: grid; gap: 14px; margin-top: 12px; }
+.stack label { display: grid; gap: 4px; }
 
 /* ---- setting up the sheet ---- */
 .steps { list-style: decimal; padding-left: 26px; display: grid; gap: 18px; margin: 20px 0; max-width: 78ch; }
@@ -224,16 +227,18 @@ body[data-stage="5"] .opt, body[data-stage="6"] .opt { border-width: 2px; border
 .ans > div > span:first-child { color: var(--soft); }
 
 /* ---- dialogs ---- */
-.shade { position: fixed; inset: 0; z-index: 20; background: rgba(16, 28, 40, .6); display: grid; place-items: center; padding: 16px; }
+.shade { position: fixed; inset: 0; z-index: 20; background: rgba(16, 28, 40, .6); display: grid; place-items: safe center; overflow: auto; padding: 16px; }
 .box { background: #fff; border-radius: 16px; padding: 26px; width: min(440px, 100%); outline: 0; }
 .box h2 { font-size: 26px; margin-bottom: 8px; }
 .box input { width: 100%; margin-top: 14px; font-size: 24px; letter-spacing: .2em; border: 2px solid #8492a0; border-radius: 10px; padding: 10px 14px; }
+.box .stack input, .box .stack select { width: 100%; min-height: 48px; margin: 0; font-size: 18px; letter-spacing: normal; border: 2px solid #8492a0; border-radius: 10px; padding: 8px 12px; background: #fff; }
 .err { color: #a3200f; min-height: 1.5em; font-size: 16px; }
 
 /* ---- parent portal ---- */
 body[data-view="portal"] { --page: #fff; font-size: 16px; }
 .ptop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; background: #163a5c; color: #fff; padding: 12px max(3vw, 16px); }
-.tabs { display: flex; gap: 6px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs #addkid { border-style: dashed; font-weight: 400; }
 .tabs button { border: 1px solid #7fa3c4; background: none; color: #fff; border-radius: 8px; min-height: 44px; padding: 6px 20px; font-weight: 700; font-size: 17px; }
 .tabs [aria-pressed="true"] { background: #fff; color: #163a5c; }
 .sync { font-size: 14px; color: #cfe0ef; margin-left: auto; }
