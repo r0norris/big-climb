@@ -49,7 +49,7 @@ function cap(s) { return s[0].toUpperCase() + s.slice(1); }
 function dueReviews(k) { var t = Date.now(); return k.wrong.filter(function (w) { return t - w.t > 12 * 36e5 && Bank.byId[w.id.split(':')[0]]; }); }
 
 /* ---------- a practice session ---------- */
-var HOLD = 10; // seconds to read before answering, in a child's first climbs
+var HOLD = 5; // seconds to read before answering, in a child's first climbs
 App.begin = function (kind, subject) {
   var k = K(), due = dueReviews(k), n = kind === 'review' ? Math.min(due.length, 10) : k.set.len, plan = [], i;
   if (kind === 'daily') { // every subject gets a turn; the one furthest behind gets any spare places
