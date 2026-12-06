@@ -23,7 +23,7 @@ App.home = function () {
     '<section class="ground"><h2>Who is climbing today?</h2><div class="signs">' + KID_IDS.map(function (id) {
       var k = Store.kids[id], st = overall(k);
       return '<button class="sign" data-kid="' + id + '" style="--c:' + esc(k.colour) + '">' + goatSvg({ c: esc(k.colour), stage: st }) + '<span><b>' + esc(k.name) + '</b><small>Level ' + levelNo(avgLevel(k)) + ', ' + place(st) + '</small></span></button>';
-    }).join('') + '</div>' + (KID_IDS.every(function (id) { return Store.kids[id].name === Store.blank(id).name; }) ? '<p class="hello">Grown-ups: add names, school years and a place to save progress in the parent portal.</p>' : '') + '<p class="addkid"><button class="plain" id="addkid">Add climber</button></p></section>');
+    }).join('') + '</div>' + (KID_IDS.every(function (id) { return Store.kids[id].name === Store.blank(id).name; }) ? '<p class="hello">Grown-ups: add names, school years and a place to save progress in the parent portal.</p>' : '') + voiceHtml() + '<p class="addkid"><button class="plain" id="addkid">Add climber</button></p></section>'); bindVoice();
   on('[data-kid]', async function (b) {
     var id = App.kid = b.dataset.kid; App.camp();
     if (Store.db) try { var r = K().rev; await Store.pull(id); if (App.kid === id && K().rev !== r && document.body.dataset.view === 'camp') App.camp(); } catch (e) { }
@@ -106,7 +106,7 @@ function isRight(q, sel) { return sel.length === q.ans.length && q.ans.every(fun
 App.ask = function () {
   var S = App.ses, k = K(), q = S.q, st = S.stage, tap = q.need === 1 && st < 5;
   show('play', '<header class="trail">' + band(st) + '<div class="run"><div class="walker" style="left:' + (S.i / S.n * 100) + '%">' + goatSvg({ c: esc(k.colour), stage: st }) + '</div></div><button class="plain" id="quit">Stop</button><p class="count">' + (S.i + 1) + ' of ' + S.n + '</p></header>' +
-    '<section id="live" class="card' + (q.passage ? ' reading' : '') + '"><div class="cardtop">' + (S.past.length ? '<button class="plain" id="back">Back</button>' : '') + (S.review ? '<p class="tag">You found this one tricky before</p>' : q.stage > st ? '<p class="tag">Challenge question</p>' : '') + (canSpeak() && st <= 4 ? '<button class="plain say" id="say">Read it to me</button>' : '') + '</div>' + questionHtml(q, st >= 4) + (tap ? '' : '<button class="big" id="check" disabled>Check</button>') + '<div id="fb" aria-live="polite"></div></section>', st);
+    '<section id="live" class="card' + (q.passage ? ' reading' : '') + '"><div class="cardtop">' + (S.past.length ? '<button class="plain" id="back">Back</button>' : '') + (S.review ? '<p class="tag">You found this one tricky before</p>' : q.stage > st ? '<p class="tag">Challenge question</p>' : '') + (canSpeak() && voiceKind() !== 'off' && st <= 4 ? '<button class="plain say" id="say">Read it to me</button>' : '') + '</div>' + questionHtml(q, st >= 4) + (tap ? '' : '<button class="big" id="check" disabled>Check</button>') + '<div id="fb" aria-live="polite"></div></section>', st);
   on('#quit', function () { App.stop(); }); on('#back', function () { App.look(S.past.length - 1); }); on('#say', function () { speak(q, true); });
   on('.opt', function (b) {
     if (b.disabled || S.done === q) return; S.sel = pick(q, S.sel, +b.dataset.i); if (tap) return App.answer();
@@ -211,10 +211,41 @@ function speak(q, asked) {
   say(t);
 }
 function say(t) {
-  if (!canSpeak()) return; hush();
-  var u = new SpeechSynthesisUtterance(t), v = speechSynthesis.getVoices().filter(function (x) { return /en[-_]GB/i.test(x.lang); })[0];
-  u.lang = 'en-GB'; u.rate = .88; if (v) u.voice = v; speechSynthesis.speak(u);
+  if (!canSpeak() || voiceKind() === 'off') return; hush();
+  var p = pickVoice(voiceKind());
+  // one sentence at a time, because Chrome cuts off long speech
+  (t.match(/(?:[^.!?…]|\.(?=\d))+[.!?…]*[”"’)]*\s*/g) || [t]).forEach(function (part) {
+    if (!/[a-z0-9]/i.test(part)) return;
+    var u = new SpeechSynthesisUtterance(part.trim()); u.lang = 'en-GB'; u.rate = .9; u.pitch = p.pitch; if (p.voice) u.voice = p.voice; speechSynthesis.speak(u);
+  });
 }
+/* The voice is chosen on the home screen and kept on this device, because each device has its own voices. */
+var LADY = /\b(female|kate|serena|stephanie|martha|sonia|libby|maisie|hazel|susan|abbi|bella|hollie|olivia|amy|emma|flo|shelley|sandy)\b/i, MAN = /\b(male|daniel|oliver|jamie|arthur|malcolm|ryan|thomas|george|alfie|elliot|ethan|noah|brian|reed|eddy|rocko)\b/i;
+function voiceKind() { var v = lsGet('voice'); return v === 'man' || v === 'off' ? v : 'lady'; }
+function pickVoice(kind) {
+  var want = kind === 'man' ? MAN : LADY, other = kind === 'man' ? LADY : MAN;
+  var all = speechSynthesis.getVoices().filter(function (v) { return /^en[-_]GB/i.test(v.lang) && !/grand(ma|pa)/i.test(v.name) && (v.localService || navigator.onLine); });
+  var score = function (v) { // the most natural-sounding first, the robotic ones last
+    var n = v.name + ' ' + v.voiceURI;
+    return /premium|natural|neural/i.test(n) ? 8 : /enhanced/i.test(n) ? 6 : /\b(martha|arthur)\b/i.test(n) ? 5 : /google/i.test(n) ? 4 : /\b(flo|shelley|sandy|reed|eddy|rocko)\b/i.test(n) ? 0 : 3;
+  };
+  var best = function (a) { return a.slice().sort(function (x, y) { return score(y) - score(x); })[0]; };
+  var v = best(all.filter(function (x) { return want.test(x.name); }));
+  if (v) return { voice: v, pitch: 1.05 };
+  // no such voice here: use another British one, pitched higher or lower
+  v = best(all.filter(function (x) { return !other.test(x.name); })) || best(all);
+  return { voice: v || null, pitch: kind === 'man' ? .75 : 1.35 };
+}
+function voiceHtml() {
+  return canSpeak() ? '<div class="voice" role="group" aria-label="Reading voice"><span>Reading voice</span>' + [['lady', 'Lady'], ['man', 'Man'], ['off', 'Off']].map(function (o) { return '<button data-voice="' + o[0] + '" aria-pressed="' + (voiceKind() === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>' : '';
+}
+function bindVoice() {
+  on('[data-voice]', function (b) {
+    lsSet('voice', b.dataset.voice); hush(); $$('[data-voice]').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+    say('Hello! Shall we go for a climb?');
+  });
+}
+if (canSpeak()) speechSynthesis.getVoices(); // browsers load the list only once asked
 var ac;
 function chime() {
   try {
