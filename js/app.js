@@ -22,7 +22,7 @@ App.home = function () {
   show('home', '<header class="top"><h1>The Big Climb</h1><button class="plain" id="parent">Parent portal</button></header><div class="scene">' + mountain(marks, { s: 1.15, label: 'A mountain trail with a goat for each climber' }) + '</div>' +
     '<section class="ground"><h2>Who is climbing today?</h2><div class="signs">' + KID_IDS.map(function (id) {
       var k = Store.kids[id], st = overall(k);
-      return '<button class="sign" data-kid="' + id + '" style="--c:' + esc(k.colour) + '">' + goatSvg({ c: esc(k.colour), stage: st }) + '<span><b>' + esc(k.name) + '</b><small>' + place(st) + '</small></span></button>';
+      return '<button class="sign" data-kid="' + id + '" style="--c:' + esc(k.colour) + '">' + goatSvg({ c: esc(k.colour), stage: st }) + '<span><b>' + esc(k.name) + '</b><small>Level ' + levelNo(avgLevel(k)) + ', ' + place(st) + '</small></span></button>';
     }).join('') + '</div>' + (KID_IDS.every(function (id) { return Store.kids[id].name === Store.blank(id).name; }) ? '<p class="hello">Grown-ups: add names, school years and a place to save progress in the parent portal.</p>' : '') + '<p class="addkid"><button class="plain" id="addkid">Add climber</button></p></section>');
   on('[data-kid]', async function (b) {
     var id = App.kid = b.dataset.kid; App.camp();
@@ -37,9 +37,9 @@ App.camp = function () {
   var week = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(function (l, i) { var d = new Date(wk + 'T12:00'); d.setDate(d.getDate() + i); return '<li class="' + (k.days[dayKey(d)] ? 'on' : '') + (dayKey(d) === dayKey(now) ? ' today' : '') + '">' + l + '</li>'; }).join('');
   var got = FINDS.filter(function (f) { return k.finds[f[0]]; }).length, mock = k.set.mock || avgLevel(k) >= 5.5;
   var extra = (due ? '<button class="plain" id="review">Try ' + plural(due, 'tricky one') + ' again</button>' : '') + (st >= 3 ? '<button class="plain" id="mini">10-minute test</button>' : '') + (mock ? '<button class="plain" data-paper="1">Mock paper 1: English and maths</button><button class="plain" data-paper="2">Mock paper 2: Reasoning</button>' : '');
-  show('camp', '<header class="top"><button class="plain" id="home">Change climber</button><p class="metres"><b>' + comma(k.metres) + '</b> metres climbed</p></header><div class="scene">' + mountain([{ L: k.best, c: k.colour, stage: st }], { s: 1.5, label: 'A goat on the mountain trail, ' + place(st) }) + '</div><section class="ground"><div class="campgrid"><div class="go"><h1>' + esc(k.name) + ', you are ' + place(st) + (T ? '' : '!') + '</h1>' +
+  show('camp', '<header class="top"><button class="plain" id="home">Change climber</button><p class="metres"><b>' + comma(k.metres) + '</b> metres climbed</p></header><div class="scene">' + mountain([{ L: k.best, c: k.colour, stage: st }], { s: 1.5, label: 'A goat on the mountain trail, ' + place(st) }) + '</div><section class="ground"><div class="campgrid"><div class="go"><h1>' + esc(k.name) + ', you are ' + place(st) + (T ? '' : '!') + '</h1><p class="lvl">Level ' + levelNo(avgLevel(k)) + ' of ' + LEVELS + '</p>' +
     '<button class="big" id="daily">' + (today ? (T < 2 ? 'Climb some more' : 'Another practice set') : (T < 2 ? 'Start today’s climb' : 'Start today’s practice')) + '</button><p class="sub">' + k.set.len + ' questions, a mix of everything</p><ul class="week" aria-label="Days practised this week">' + week + '</ul></div>' +
-    '<div class="subjects">' + SUBJECT_KEYS.map(function (s) { var L = k.levels[s], f = Math.floor(L); return '<button class="subj s-' + s + '" data-s="' + s + '"><b>' + SUBJECTS[s].name + '</b><span class="bar"><i style="width:' + Math.max(4, Math.round((L - f) * 100)) + '%"></i></span><small>' + cap(STAGES[f].name) + '</small></button>'; }).join('') + '</div></div>' +
+    '<div class="subjects">' + SUBJECT_KEYS.map(function (s) { var L = k.levels[s], f = Math.floor(L); return '<button class="subj s-' + s + '" data-s="' + s + '"><b>' + SUBJECTS[s].name + '</b><span class="bar"><i style="width:' + Math.max(4, Math.round(((L - 1) * 10 + 1e-6) % 1 * 100)) + '%"></i></span><small>Level ' + levelNo(L) + ', ' + STAGES[f].name + '</small></button>'; }).join('') + '</div></div>' +
     (extra ? '<div class="extras">' + extra + '</div>' : '') +
     '<div class="finds"><h2>' + (T < 2 ? 'Things you have found' : 'Collection') + ' <small>' + got + ' of ' + FINDS.length + '</small></h2><ul>' + FINDS.map(function (f) { var n = k.finds[f[0]]; return '<li>' + findSvg(f[0], !n) + '<span>' + (n ? f[2] + (n > 1 ? ' ×' + n : '') : '?') + '</span></li>'; }).join('') + '</ul></div></section>', st);
   on('#home', App.home); on('#daily', function () { App.begin('daily'); }); on('[data-s]', function (b) { App.begin('subject', b.dataset.s); }); on('#review', function () { App.begin('review'); });
@@ -57,7 +57,7 @@ App.begin = function (kind, subject) {
     for (i = 0; i < n; i++) plan.push(order[i % 4]);
     due.slice(0, Math.floor(n / 4)).forEach(function (w, j) { plan[Math.min(n - 1, 2 + j * 4)] = w; });
   } else if (kind === 'review') plan = due.slice(0, n); else for (i = 0; i < n; i++) plan.push(subject);
-  App.ses = { kind: kind, subject: subject || null, t: Date.now(), n: n, i: 0, plan: plan, right: 0, metres: 0, items: [], recent: [], queue: [], ups: [], past: [], hold: (k.rounds || 0) < k.set.pause ? HOLD : 0 };
+  App.ses = { kind: kind, subject: subject || null, t: Date.now(), n: n, i: 0, plan: plan, right: 0, metres: 0, items: [], recent: [], queue: [], ups: [], from: Object.assign({}, k.levels), past: [], hold: (k.rounds || 0) < k.set.pause ? HOLD : 0 };
   if (kind === 'subject' && subject === 'english' && Math.random() < .6) App.ses.queue = passageSet(k, Math.floor(k.levels.english), n - 1);
   App.next();
 };
@@ -195,6 +195,7 @@ App.finish = function () {
   var line = pct === 1 ? ['Every single one right!', 'Full marks.', 'Full marks.'][T] : pct >= .7 ? ['What a climb!', 'Strong climbing today.', 'A good set.'][T] : ['Phew, that was steep! Well done for sticking at it.', 'A steep one today, and you kept going.', 'A demanding set. Go over the ones you missed.'][T];
   show('done', '<div class="scene">' + mountain([{ L: k.best, c: k.colour, stage: st }], { s: 1.5 }) + '</div><section class="ground"><div class="result"><h1>' + line + '</h1><p class="score"><b>' + S.right + '</b> of ' + S.n + ' right first time. <b>' + S.metres + '</b> metres climbed.</p>' +
     S.ups.map(function (u) { return '<p class="up">' + SUBJECTS[u[0]].name + ' has reached ' + STAGES[u[1]].name + (T < 2 ? '!' : '.') + '</p>'; }).join('') +
+    SUBJECT_KEYS.filter(function (s) { return levelNo(k.levels[s]) > levelNo(S.from[s]) && !S.ups.some(function (u) { return u[0] === s; }); }).map(function (s) { return '<p class="up">' + SUBJECTS[s].name + ': up to level ' + levelNo(k.levels[s]) + (T < 2 ? '!' : '.') + '</p>'; }).join('') +
     '<div class="prize">' + findSvg(f[0]) + '<p>' + (T < 2 ? 'You found something: ' : 'Added to your collection: ') + '<b>' + f[2] + '</b></p></div><button class="big" id="camp">Back to base camp</button></div></section>', st);
   App.ses = null; on('#camp', App.camp);
 };

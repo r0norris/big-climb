@@ -10,7 +10,7 @@ Store.blank = function (id) {
     levels: { maths: l, english: l, verbal: l, shapes: l }, best: l,
     n: { maths: 0, english: 0, verbal: 0, shapes: 0 }, last: { maths: [], english: [], verbal: [], shapes: [] },
     skills: {}, seen: {}, wrong: [], rounds: 0, metres: 0, finds: {}, days: {}, hist: {}, mocks: [],
-    set: { len: 6, read: true, sound: true, mock: false, pause: 10 } // pause: how many finished climbs keep the reading pause
+    set: { len: 10, read: true, sound: true, mock: false, pause: 10 } // pause: how many finished climbs keep the reading pause
   };
 };
 /* The published standard for tests sat in September 2026; a parent can change it when a new one is set. */
@@ -103,7 +103,9 @@ function weekKey(t) { var d = new Date(t); d.setDate(d.getDate() - (d.getDay() +
 function avgLevel(k) { return SUBJECT_KEYS.reduce(function (a, s) { return a + k.levels[s]; }, 0) / 4; }
 function rate(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : 0; }
 /* o: {review, test}. Moves the level and returns what changed, so the page can celebrate it.
-   The first 20 answers in a subject move quickly to find the right level; after that a stage takes 100 or so good answers. */
+   The first 20 answers in a subject move quickly to find the right level; after that a stage takes at least 125 right answers, and usually 300 or more in all. */
+var LEVELS = 60; // ten numbered levels in each of the six stages
+function levelNo(L) { return clamp(Math.floor((L - 1) * 10 + 1e-6) + 1, 1, LEVELS); }
 function applyAnswer(k, q, ok, sec, now, chosen, o) {
   o = o || {}; var s = q.subject, L = k.levels[s], st = Math.floor(L), res = {}, key = s + '|' + q.skill;
   var sk = k.skills[key] || (k.skills[key] = { a: 0, c: 0, r: [], t: 0 });
@@ -113,7 +115,7 @@ function applyAnswer(k, q, ok, sec, now, chosen, o) {
   if (!ok) { k.wrong = k.wrong.filter(function (w) { return w.id !== q.id; }); k.wrong.push({ id: q.id, c: chosen || [], t: now }); k.wrong = k.wrong.slice(-80); }
   else if (o.review) k.wrong = k.wrong.filter(function (w) { return w.id !== q.id; });
   if (!o.review && !o.test) {
-    k.n[s]++; var settling = k.n[s] <= 20, up = settling ? .05 : .012, down = settling ? .08 : .03;
+    k.n[s]++; var settling = k.n[s] <= 20, up = settling ? .05 : .008, down = settling ? .08 : .02;
     if (q.stage > st) { if (ok) L += up * 1.5; }
     else { k.last[s] = k.last[s].concat([ok ? 1 : 0]).slice(-20); L += ok ? (q.stage < st ? up / 2 : up) : -down; }
     if (L >= st + 1) { if (st < 6 && k.last[s].length >= 10 && rate(k.last[s]) >= .8) { res.up = st + 1; k.last[s] = []; } else L = st + .99; }
