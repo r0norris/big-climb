@@ -1,6 +1,6 @@
 # The Big Climb
 
-11+ practice for two children, with a parent portal. Plain HTML, CSS and JavaScript: no build step.
+11+ practice for children, with a parent portal. It starts with two climbers and a parent can add more. Plain HTML, CSS and JavaScript: no build step.
 
 No names or progress are stored in this code. A parent types names in, and progress stays in the browser unless they connect their own Google Sheet.
 
@@ -19,6 +19,7 @@ Open the app, go to the parent portal and follow **Save progress to a Google She
 ## How it is laid out
 
 - `js/bank-*.js`: the questions. Stages 1 to 5 match Years 1 to 5; stage 6 is 11+ level.
+- Each stage has ten numbered levels, so there are 60. Questions that are worked out fresh get a little harder at each one.
 - Add hand-written questions only to the end of a list: saved mistakes point at a question by its position.
 - `js/store.js`: saving, and the rules that move a child's level up or down.
 - `js/sheet.js`: the Google Sheet connection, its setup steps and the script parents paste into Google.
