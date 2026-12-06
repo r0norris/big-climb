@@ -6,11 +6,11 @@ No names or progress are stored in this code. A parent types names in, and progr
 
 ## Put it online with GitHub Pages
 
-1. On github.com, sign in and create a new **public** repository, for example `11Plus`.
+1. On github.com, sign in and create a new **public** repository, for example `big-climb`.
 2. On the new repository's page choose **uploading an existing file**.
 3. From this folder drag in `index.html`, `README.md`, and the `css` and `js` folders. Click **Commit changes**.
 4. Open **Settings**, then **Pages**. Under **Branch** choose `main` and `/ (root)`, then **Save**.
-5. After a minute or two the page shows your address: `https://<your-username>.github.io/11Plus/`.
+5. After a minute or two the page shows your address: `https://<your-username>.github.io/big-climb/`.
 
 ## Save progress to a Google Sheet
 
