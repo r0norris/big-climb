@@ -1,11 +1,12 @@
 /* Progress: always kept on this device, and also in the artifact's database (inside Claude) or a Google Sheet (as a website, see sheet.js). */
 var Store = { kids: {}, family: null, db: null, status: 'local', pending: [] };
-var KID_IDS = ['a', 'b']; // real names are typed in by a parent and never appear in the code
+var KID_IDS = ['a', 'b']; // the first two, then any a parent adds (see Store.roster). Real names are typed in and never appear in the code
+var COLOURS = ['#2f6fc0', '#e0641c', '#8a4fbf', '#0f7f86', '#cf3a78', '#8a5a1e'];
 function schoolStart() { var d = new Date(); return d.getFullYear() - (d.getMonth() < 8 ? 1 : 0); }
 Store.blank = function (id) {
-  var R = id === 'a', l = 1; // both start in the Meadow
+  var R = id === 'a', l = 1; // everyone starts in the Meadow
   return {
-    name: R ? 'Climber 1' : 'Climber 2', y1: schoolStart(), colour: R ? '#2f6fc0' : '#e0641c', rev: 0,
+    name: R ? 'Climber 1' : 'Climber 2', y1: schoolStart(), colour: COLOURS[R ? 0 : 1], rev: 0,
     levels: { maths: l, english: l, verbal: l, shapes: l }, best: l,
     n: { maths: 0, english: 0, verbal: 0, shapes: 0 }, last: { maths: [], english: [], verbal: [], shapes: [] },
     skills: {}, seen: {}, wrong: [], rounds: 0, metres: 0, finds: {}, days: {}, hist: {}, mocks: [],
@@ -13,7 +14,7 @@ Store.blank = function (id) {
   };
 };
 /* The published standard for tests sat in September 2026; a parent can change it when a new one is set. */
-Store.blankFamily = function () { return { rev: 0, pin: '', pass: { total: 345, min: 111, year: 2026 } }; };
+Store.blankFamily = function () { return { rev: 0, pin: '', kids: [], pass: { total: 345, min: 111, year: 2026 } }; };
 function lsGet(k) { try { return JSON.parse(localStorage.getItem('climb-' + k)); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem('climb-' + k, JSON.stringify(v)); } catch (e) { } }
 function withBlank(b, v) { if (!v) return b; var o = Object.assign({}, b, v); if (b.set) o.set = Object.assign({}, b.set, v.set); return o; }
@@ -21,9 +22,19 @@ function clone(x) { return JSON.parse(JSON.stringify(x)); }
 function wait(p, ms) { return Promise.race([p, new Promise(function (_, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]); }
 
 Store.loadLocal = function () {
-  KID_IDS.forEach(function (id) { Store.kids[id] = withBlank(Store.blank(id), lsGet(id)); });
-  Store.family = withBlank(Store.blankFamily(), lsGet('family')); Store.pending = (lsGet('pending') || []).filter(function (p) { return Store.kids[p.kid]; });
+  Store.family = withBlank(Store.blankFamily(), lsGet('family'));
+  KID_IDS.concat(Store.family.kids).forEach(function (id) { var d = lsGet(id); if (d || KID_IDS.indexOf(id) >= 0) Store.kids[id] = withBlank(Store.blank(id), d); }); Store.roster();
+  Store.pending = (lsGet('pending') || []).filter(function (p) { return Store.kids[p.kid]; });
 };
+/* Added climbers are listed in family.kids. One is shown only once its record is on this device, so a blank copy can never replace real progress. */
+Store.roster = function () { KID_IDS = ['a', 'b'].concat(Store.family.kids.filter(function (id) { return Store.kids[id]; })); };
+function union(a, b) { return a.concat((b || []).filter(function (x) { return a.indexOf(x) < 0; })); }
+Store.addKid = function (name, y1) {
+  var id = 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), k = Store.blank(id);
+  k.name = name; k.y1 = y1; k.colour = COLOURS[KID_IDS.length % COLOURS.length]; Store.kids[id] = k;
+  Store.family.kids = Store.family.kids.concat([id]); Store.roster(); Store.save(id); Store.save('family'); return id;
+};
+Store.pullAll = function () { return Promise.all(KID_IDS.concat(['family']).map(Store.pull)); };
 Store.connect = async function () {
   var sheet = lsGet('sheet'), inside = window.claude && window.claude.use; if (!inside && !sheet) return;
   Store.status = 'connecting';
@@ -31,7 +42,7 @@ Store.connect = async function () {
     Store.db = inside ? await wait(window.claude.use('db'), 11000) : Sheet.db(sheet);
     if (!Store.db) { Store.status = 'local'; return; }
     Store.status = 'synced';
-    await Promise.all(KID_IDS.concat(['family']).map(Store.pull));
+    await Store.pullAll();
     Store.flush();
   } catch (e) { Store.status = Store.db ? 'offline' : 'local'; }
 };
@@ -42,11 +53,19 @@ Store.take = function (id, d) { if (id === 'family') Store.family = withBlank(St
 Store.pull = async function (id) {
   if (!Store.db) return;
   var snap = await wait(Store.db.doc(Store.path(id)).get(), 25000), mine = Store.get(id), theirs = snap.exists ? clone(snap.data()) : null;
+  if (id === 'family' && theirs) { // climbers added on either device are kept
+    var kids = union(theirs.kids || [], mine.kids);
+    for (var i = 0; i < kids.length; i++) if (!Store.kids[kids[i]]) { var s = await wait(Store.db.doc(Store.path(kids[i])).get(), 25000); if (s.exists) Store.take(kids[i], clone(s.data())); }
+    mine = Store.family; kids = union(kids, mine.kids); // one may have been added while waiting
+    if ((theirs.rev || 0) > (mine.rev || 0)) { Store.take(id, theirs); Store.family.kids = kids; Store.roster(); if (kids.length > (theirs.kids || []).length) Store.save(id); else lsSet(id, Store.family); return; }
+    mine.kids = kids; Store.roster(); lsSet(id, mine);
+    if (kids.length > (theirs.kids || []).length) { Store.save(id); return; }
+  }
   if (theirs && (theirs.rev || 0) > (mine.rev || 0)) {
     Store.take(id, theirs);
   } else if (mine.rev && (!theirs || theirs.rev < mine.rev)) Store.push(id);
 };
-addEventListener('online', function () { if (Store.db && !App.ses) Promise.all(KID_IDS.concat(['family']).map(Store.pull)).then(function () { Store.status = 'synced'; Store.flush(); }, function () { }); });
+addEventListener('online', function () { if (Store.db && !App.ses) Store.pullAll().then(function () { Store.status = 'synced'; Store.flush(); }, function () { }); });
 var chain = Promise.resolve(); // one write at a time
 Store.push = function (id) {
   if (!Store.db) return chain;

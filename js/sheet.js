@@ -128,7 +128,7 @@ Sheet.html = function () {
     '<p class="note"><b>To use another phone, tablet or computer:</b> copy the connection code and send it to yourself. On the other device, open this app, go to the parent portal and paste the code under “Already set up on another device?”. Keep the code private: it can read and change your progress.</p></section>';
   return '<section id="sheet"><h2>Save progress to a Google Sheet</h2><p>At the moment progress is kept only in this browser, and clearing its website data would lose it. Connect a Google Sheet and every climb is saved there too, so progress follows you to other devices. You can open the sheet online or download it for Excel.</p>' +
     '<p class="note">It is free and takes about 10 minutes, once. Use a computer and a grown-up’s Google account. The sheet belongs to you, and this website keeps no copy.</p><ol class="steps">' +
-    '<li><b>Make a sheet.</b> Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> and give it a name, such as “11+ progress”.</li>' +
+    '<li><b>Make a sheet.</b> Open <a href="https://sheets.new" target="_blank" rel="noopener">sheets.new</a> and give it a name, such as “Big Climber”.</li>' +
     '<li><b>Open the script page.</b> In the sheet’s menu choose <b>Extensions</b>, then <b>Apps Script</b>.</li>' +
     '<li><b>Paste in the script.</b> Delete everything in the box there, then paste this and click the save icon. Your own passcode is already in it.<p class="row"><button class="big" id="sh-copy">Copy the script</button><span id="sh-copied" role="status"></span></p><details id="sh-see"><summary>See the script</summary><textarea id="sh-code" readonly rows="12" spellcheck="false" aria-label="Script to paste into Google">' + esc(Sheet.script(Sheet.draft())) + '</textarea></details></li>' +
     '<li><b>Switch it on.</b> Click <b>Deploy</b>, then <b>New deployment</b>. Click the cog beside “Select type” and choose <b>Web app</b>. Then set:<ul><li>Execute as: <b>Me</b></li><li>Who has access: <b>Anyone</b> (not “Anyone with Google account”)</li></ul>Click <b>Deploy</b>. “Anyone” lets this app reach the script. The script ignores every request without your passcode, and the sheet itself stays private.</li>' +
@@ -170,15 +170,18 @@ Sheet.bind = function () {
 /* Joining a sheet that already holds progress must never wipe it: the sheet wins unless this device has practice of its own, and then the parent chooses. */
 Sheet.join = async function (c) {
   var hi = await Sheet.call(c, { op: 'ping' }); if (hi.app !== 'big-climb') throw new Error('answer'); c.link = hi.link;
-  var ids = KID_IDS.concat(['family']), got = {}, db = Sheet.db(c);
-  for (var i = 0; i < ids.length; i++) { var s = await db.doc(Store.path(ids[i])).get(); if (s.exists) got[ids[i]] = s.data(); }
-  var there = KID_IDS.some(function (id) { return got[id]; }), here = KID_IDS.some(function (id) { return Object.keys(Store.kids[id].days).length; });
+  var own = KID_IDS.slice(), ids = ['family'].concat(own), got = {}, db = Sheet.db(c);
+  for (var i = 0; i < ids.length; i++) { var s = await db.doc(Store.path(ids[i])).get(); if (s.exists) got[ids[i]] = s.data(); if (!i && got.family) ids = union(ids, got.family.kids); }
+  var there = ids.slice(1).some(function (id) { return got[id]; }), here = own.some(function (id) { return Object.keys(Store.kids[id].days).length; });
   var finish = async function (useSheet) {
     lsSet('sheet', c); Store.db = db; Store.status = 'synced'; Portal.busy = false;
-    ids.forEach(function (id) { if (useSheet && got[id]) Store.take(id, got[id]); else Store.save(id); });
+    var kids = union((got.family || {}).kids || [], Store.family.kids);
+    ids.slice(1).forEach(function (id) { if (got[id] && (useSheet || own.indexOf(id) < 0)) Store.take(id, got[id]); else if (Store.kids[id]) Store.save(id); }); // a climber found in only one place is kept
+    if (useSheet && got.family) Store.take('family', got.family); Store.family.kids = kids; Store.roster();
+    if (useSheet && got.family && kids.length === (got.family.kids || []).length) lsSet('family', Store.family); else Store.save('family');
     Store.flush(); await chain; closeDialog(); await Portal.draw(); $('#sheet').scrollIntoView(); $('#sh-msg').textContent = Store.status === 'synced' ? 'Connected' : 'Connected, but the first save did not finish. It will try again.';
   };
   if (!(there && here)) return finish(there);
-  dialog('<h2>Which progress do you want to keep?</h2><p>The sheet already has progress in it, and so does this device. They cannot be combined, so one will replace the other.</p><p class="row"><button class="big" id="sh-theirs">Keep the sheet’s</button><button class="plain" id="sh-mine">Keep this device’s</button><button class="plain" data-close>Cancel</button></p>');
+  dialog('<h2>Which progress do you want to keep?</h2><p>The sheet already has progress in it, and so does this device. They cannot be combined, so one will replace the other.' + (ids.length > 3 ? ' Any climber you added in only one of them is kept.' : '') + '</p><p class="row"><button class="big" id="sh-theirs">Keep the sheet’s</button><button class="plain" id="sh-mine">Keep this device’s</button><button class="plain" data-close>Cancel</button></p>');
   on('#sh-theirs', function () { finish(true); }); on('#sh-mine', function () { finish(false); });
 };

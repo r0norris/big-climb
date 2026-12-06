@@ -48,8 +48,8 @@ function mountain(marks, o) {
   for (i = 0; i < 70; i++) { x = r.int(-590, 1790); y = r.int(738, 792); b += '<circle cx="' + x + '" cy="' + y + '" r="' + r.int(3, 5) + '" fill="' + r.pick(['#fff', '#ffd84a', '#ff8fa8']) + '"/>'; }
   b += '<path d="M604 108V58" stroke="#4a3b2e" stroke-width="5" stroke-linecap="round"/><path d="M606 60l44 13-44 14z" fill="#e2502e"/>';
   (marks || []).forEach(function (m, k) {
-    var p = trailAt(m.L), s = o.s || .95, near = k && Math.abs(trailAt(marks[0].L)[1] - p[1]) < 40;
-    b += '<g transform="translate(' + (p[0] - 50 * s + (near ? 100 : 0)) + ' ' + (p[1] - 84 * s) + ') scale(' + s + ')"><ellipse cx="50" cy="87" rx="38" ry="6" fill="#1d2b3a" opacity=".25"/>' + goat(m) + '</g>';
+    var p = trailAt(m.L), s = o.s || .95, near = marks.slice(0, k).filter(function (x) { return Math.abs(trailAt(x.L)[1] - p[1]) < 40; }).length, side = Math.ceil(near / 2) * (near % 2 ? 100 : -100); // side by side: right, left, further right
+    b += '<g transform="translate(' + (p[0] - 50 * s + side) + ' ' + (p[1] - 84 * s) + ') scale(' + s + ')"><ellipse cx="50" cy="87" rx="38" ry="6" fill="#1d2b3a" opacity=".25"/>' + goat(m) + '</g>';
   });
   return '<svg class="mountain" viewBox="-600 0 2400 800" preserveAspectRatio="xMidYMid slice" role="img" aria-label="' + esc(o.label || 'A mountain with a trail from the meadow to the summit') + '">' + b + '</svg>';
 }

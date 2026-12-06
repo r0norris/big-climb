@@ -10,24 +10,33 @@ var TIPS = {
 };
 
 /* ---------- getting in ---------- */
-Portal.gate = function () {
+Portal.gate = function (next) { // next: what to do once the PIN is right, if not open the portal
   var f = Store.family, set = !f.pin;
   dialog('<h2>' + (set ? 'Choose a parent PIN' : 'Parent PIN') + '</h2><p>' + (set ? 'Four digits, to keep small climbers out. It is not strong security.' : 'Enter your four digits.') + '</p><form id="pinform"><input id="pin" inputmode="numeric" autocomplete="off" maxlength="4" aria-label="Four-digit PIN"><p class="err" id="pinerr" role="alert"></p><p class="row"><button class="big">' + (set ? 'Save and open' : 'Open') + '</button><button type="button" class="plain" data-close>Cancel</button></p></form>' + (set ? '' : '<button class="link" id="forgot">Forgotten it?</button>'));
   $('#pinform').addEventListener('submit', function (e) {
     e.preventDefault(); var v = $('#pin').value;
     if (!/^\d{4}$/.test(v)) { $('#pinerr').textContent = 'Use exactly four digits.'; return; }
     if (set) { f.pin = v; Store.save('family'); } else if (v !== f.pin) { $('#pinerr').textContent = 'That is not the right PIN.'; $('#pin').select(); return; }
-    closeDialog(); Portal.open();
+    closeDialog(); (next || Portal.open)();
   });
   on('#forgot', function () {
     var a = 23 + Math.floor(Math.random() * 60), b = 17 + Math.floor(Math.random() * 60);
     dialog('<h2>Set a new PIN</h2><p>To show you are the grown-up, what is ' + a + ' × ' + b + '?</p><form id="sumform"><input id="sum" inputmode="numeric" autocomplete="off" aria-label="Answer"><p class="err" id="sumerr" role="alert"></p><p class="row"><button class="big">Continue</button><button type="button" class="plain" data-close>Cancel</button></p></form>');
-    $('#sumform').addEventListener('submit', function (e) { e.preventDefault(); if (+$('#sum').value.replace(/,/g, '') === a * b) { Store.family.pin = ''; Portal.gate(); } else $('#sumerr').textContent = 'Not quite. A calculator is allowed.'; });
+    $('#sumform').addEventListener('submit', function (e) { e.preventDefault(); if (+$('#sum').value.replace(/,/g, '') === a * b) { Store.family.pin = ''; Portal.gate(next); } else $('#sumerr').textContent = 'Not quite. A calculator is allowed.'; });
   });
 };
 Portal.open = async function () {
   if (App.kid) Portal.kid = App.kid; Portal.example = false; App.kid = null; Portal.draw();
-  if (Store.db) { try { await Promise.all(KID_IDS.concat(['family']).map(Store.pull)); } catch (e) { Store.status = 'offline'; } if (document.body.dataset.view === 'portal' && !Portal.busy) Portal.draw(); }
+  if (Store.db) { try { await Store.pullAll(); } catch (e) { Store.status = 'offline'; } if (document.body.dataset.view === 'portal' && !Portal.busy) Portal.draw(); }
+};
+
+Portal.add = function (done) {
+  dialog('<h2>Add a climber</h2><form id="addform"><div class="stack"><label for="a-name">Name<input id="a-name" maxlength="20" autocomplete="off"></label><label for="a-y1">Starts or started Year 1<select id="a-y1">' + yearOpts(schoolStart()).map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === schoolStart() ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label></div><p class="note">Everyone starts in the Meadow. For an older child, choose higher levels in the parent portal’s settings.</p><p class="err" id="adderr" role="alert"></p><p class="row"><button class="big">Add climber</button><button type="button" class="plain" data-close>Cancel</button></p></form>');
+  $('#addform').addEventListener('submit', function (e) {
+    e.preventDefault(); var n = $('#a-name').value.trim(), same = KID_IDS.some(function (id) { return Store.kids[id].name.toLowerCase() === n.toLowerCase(); });
+    if (!n || same) { $('#adderr').textContent = n ? 'There is already a climber called ' + n + '.' : 'Type a name first.'; $('#a-name').focus(); return; }
+    var id = Store.addKid(n, +$('#a-y1').value); closeDialog(); done(id);
+  });
 };
 
 /* ---------- an example child, so the page can be seen full ---------- */
@@ -65,7 +74,7 @@ Portal.draw = async function () {
   var st = { synced: Sheet.offered() ? 'Saved to your Google Sheet' : 'Saved to your Claude account', connecting: 'Connecting…', offline: 'Cannot reach your ' + (Sheet.offered() ? 'Google Sheet' : 'account') + '. Saved on this device and will sync later.', local: 'Saved on this device only' }[Store.status];
   var pos = function (L) { return clamp((L - 1) / 6 * 100, 0, 100); };
   var sk = skillList(k), weak = sk.filter(function (s) { return s.pct < 75; }).sort(function (a, b) { return a.pct - b.pct; }).slice(0, 6), strong = sk.filter(function (s) { return s.pct >= 85; }).sort(function (a, b) { return b.pct - a.pct || b.a - a.a; }).slice(0, 6);
-  show('portal', '<header class="ptop"><div class="tabs" role="group" aria-label="Choose a child">' + KID_IDS.map(function (id) { return '<button data-kid="' + id + '" aria-pressed="' + (id === Portal.kid) + '">' + esc(Store.kids[id].name) + '</button>'; }).join('') + '</div><p class="sync">' + st + (Sheet.offered() && Store.status === 'local' ? '. <a href="#sheet" id="tosheet">Set up saving</a>' : '') + '</p><button class="plain" id="out">Back to the climb</button></header>' +
+  show('portal', '<header class="ptop"><div class="tabs" role="group" aria-label="Choose a child">' + KID_IDS.map(function (id) { return '<button data-kid="' + id + '" aria-pressed="' + (id === Portal.kid) + '">' + esc(Store.kids[id].name) + '</button>'; }).join('') + '<button id="addkid">Add climber</button></div><p class="sync">' + st + (Sheet.offered() && Store.status === 'local' ? '. <a href="#sheet" id="tosheet">Set up saving</a>' : '') + '</p><button class="plain" id="out">Back to the climb</button></header>' +
     (ex ? '<p class="exbar">This is made-up data to show a full page. Nothing here is saved. <button class="link" id="exoff">Show real progress</button></p>' : '') +
     '<div class="pwrap"><h1>' + esc(headline(k)) + '</h1>' + (!ex && !Object.keys(k.days).length ? '<p class="lead">This page fills in as ' + esc(k.name) + ' practises. <button class="link" id="exon">See an example</button></p>' : '') +
     '<dl class="stats"><div><dt>This week</dt><dd>' + plural(tw[0], 'question') + '<small>' + plural(tw[3], 'day') + ', ' + Math.round(tw[2] / 60) + ' min. Last week ' + lw[0] + '</small></dd></div><div><dt>Right first time</dt><dd>' + (m4[0] ? Math.round(m4[1] / m4[0] * 100) + '%' : 'None yet') + '<small>Last 4 weeks. 70 to 85% is the sweet spot</small></dd></div><div><dt>Overall level</dt><dd>' + cap(levelName(avgLevel(k))) + '<small>At school: ' + yearName(k) + '</small></dd></div><div><dt>Until the test</dt><dd>' + (left > 0 ? (ly ? plural(ly, 'year') + ' ' : '') + plural(lm, 'month') : 'Passed') + '<small>September ' + testYear(k) + ', start of Year 6</small></dd></div></dl>' +
@@ -85,7 +94,7 @@ Portal.draw = async function () {
     '<section><h2>Questions to go over together</h2><div id="wrongs"></div></section><section><h2>Recent sessions</h2><div id="sessions"><p class="note">Loading…</p></div></section>' + (ex ? '' : Sheet.html() + settings(k, f)) + '</div>');
 
   on('[data-kid]', function (b) { Portal.kid = b.dataset.kid; Portal.draw(); }); on('#out', App.home); on('#exon', function () { Portal.example = true; Portal.draw(); }); on('#exoff', function () { Portal.example = false; Portal.draw(); });
-  weeksChart(k); lineChart(k); wrongs(k, 4); tips(); if (!ex) { bindSettings(k); Sheet.bind(); } on('#tosheet', function (b, e) { e.preventDefault(); if (Portal.example) { Portal.example = false; Portal.draw(); } $('#sheet').scrollIntoView(); });
+  weeksChart(k); lineChart(k); wrongs(k, 4); tips(); on('#addkid', function () { Portal.add(function (id) { Portal.kid = id; Portal.example = false; Portal.busy = false; Portal.draw(); }); }); if (!ex) { bindSettings(k); Sheet.bind(); } on('#tosheet', function (b, e) { e.preventDefault(); if (Portal.example) { Portal.example = false; Portal.draw(); } $('#sheet').scrollIntoView(); });
   var id = Portal.kid, list = ex ? ex.ses : await Store.sessions(id); if (Portal.kid !== id || !$('#sessions')) return;
   $('#sessions').innerHTML = list.length ? '<div class="scroll"><table><thead><tr><th>When</th><th>What</th><th>Right first time</th><th>Time</th></tr></thead><tbody>' + list.slice(0, 12).map(function (s) { return '<tr><td>' + day(s.t) + '</td><td>' + (KINDS[s.kind] || 'Practice') + (SUBJECTS[s.subject] ? ': ' + SUBJECTS[s.subject].name : '') + '</td><td>' + Number(s.right) + ' of ' + Number(s.n) + '</td><td>' + Math.max(1, Math.round((s.end - s.t) / 6e4)) + ' min</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="note">No sessions yet.</p>';
 };
@@ -137,13 +146,13 @@ function tips() {
 addEventListener('scroll', function () { var t = $('#tip'); if (t) t.hidden = true; }, { passive: true });
 
 /* ---------- settings ---------- */
+function yearOpts(v) { var ys = [], y = new Date().getFullYear(); for (var i = y - 5; i <= y + 3; i++) ys.push([i, 'September ' + i]); if (!ys.some(function (a) { return a[0] === v; })) ys.unshift([v, 'September ' + v]); return ys; }
 function settings(k, f) {
   var sel = function (id, label, opts, v) { return '<label for="' + id + '">' + label + '<select id="' + id + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(v) ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>'; }, chk = function (id, label, v) { return '<label class="chk" for="' + id + '"><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '>' + label + '</label>'; };
-  var ys = [], y = new Date().getFullYear(); for (var i = y - 5; i <= y + 3; i++) ys.push([i, 'September ' + i]); if (!ys.some(function (a) { return a[0] === k.y1; })) ys.unshift([k.y1, 'September ' + k.y1]);
-  return '<section class="settings"><h2>Settings for ' + esc(k.name) + '</h2><form id="setform"><div class="fields"><label for="f-name">Name<input id="f-name" maxlength="20" value="' + esc(k.name) + '"></label>' + sel('f-y1', 'Starts or started Year 1', ys, k.y1) + sel('f-len', 'Questions in each climb', [5, 6, 8, 10, 12, 15, 20].map(function (n) { return [n, n]; }), k.set.len) + sel('f-pause', HOLD + '-second reading pause', [[10, 'For the first 10 climbs'], [9999, 'Always'], [0, 'Off']], k.set.pause) +
+  return '<section class="settings"><h2>Settings for ' + esc(k.name) + '</h2><form id="setform"><div class="fields"><label for="f-name">Name<input id="f-name" maxlength="20" value="' + esc(k.name) + '"></label>' + sel('f-y1', 'Starts or started Year 1', yearOpts(k.y1), k.y1) + sel('f-len', 'Questions in each climb', [5, 6, 8, 10, 12, 15, 20].map(function (n) { return [n, n]; }), k.set.len) + sel('f-pause', HOLD + '-second reading pause', [[10, 'For the first 10 climbs'], [9999, 'Always'], [0, 'Off']], k.set.pause) +
     SUBJECT_KEYS.map(function (s) { return sel('f-' + s, SUBJECTS[s].long + ' level', [['', 'Leave at ' + levelName(k.levels[s])]].concat([1, 2, 3, 4, 5, 6].map(function (n) { return [n, 'Move to start of ' + (n === 6 ? '11+' : STAGES[n].year)]; })), ''); }).join('') + '</div>' +
     chk('f-read', 'Read questions aloud automatically (Year 1 and 2 levels)', k.set.read) + chk('f-sound', 'Play a sound for right answers', k.set.sound) + chk('f-mock', 'Show the full mock papers now', k.set.mock) +
-    '<h3>Published standard (both children)</h3><div class="fields"><label for="f-tot">Total score needed<input id="f-tot" type="number" min="207" max="423" value="' + esc(f.pass.total) + '"></label><label for="f-min">Lowest single score<input id="f-min" type="number" min="69" max="141" value="' + esc(f.pass.min) + '"></label><label for="f-yr">For tests sat in<input id="f-yr" type="number" min="2020" max="2040" value="' + esc(f.pass.year) + '"></label></div><p class="row"><button class="big">Save settings</button><span id="saved" role="status"></span></p></form><p class="row"><button class="plain" id="newpin">Change PIN</button><button class="plain danger" id="reset">Clear ' + esc(k.name) + '’s progress</button></p></section>';
+    '<h3>Published standard (all climbers)</h3><div class="fields"><label for="f-tot">Total score needed<input id="f-tot" type="number" min="207" max="423" value="' + esc(f.pass.total) + '"></label><label for="f-min">Lowest single score<input id="f-min" type="number" min="69" max="141" value="' + esc(f.pass.min) + '"></label><label for="f-yr">For tests sat in<input id="f-yr" type="number" min="2020" max="2040" value="' + esc(f.pass.year) + '"></label></div><p class="row"><button class="big">Save settings</button><span id="saved" role="status"></span></p></form><p class="row"><button class="plain" id="newpin">Change PIN</button><button class="plain danger" id="reset">Clear ' + esc(k.name) + '’s progress</button></p></section>';
 }
 function bindSettings(k) {
   $('#setform').addEventListener('input', function () { Portal.busy = true; $('#saved').textContent = ''; });
@@ -157,6 +166,6 @@ function bindSettings(k) {
   on('#newpin', function () { Store.family.pin = ''; Portal.gate(); });
   on('#reset', function () {
     dialog('<h2>Clear all of ' + esc(k.name) + '’s progress?</h2><p>Levels, topics, finds and questions to go over will start again. The list of past sessions is kept. This cannot be undone.</p><p class="row"><button class="big danger" id="sure">Clear progress</button><button class="plain" data-close>Keep it</button></p>');
-    on('#sure', function () { var id = Portal.kid, o = Store.kids[id], b = Store.blank(id); b.name = o.name; b.y1 = o.y1; b.set = o.set; Store.kids[id] = b; Store.save(id); closeDialog(); Portal.draw(); });
+    on('#sure', function () { var id = Portal.kid, o = Store.kids[id], b = Store.blank(id); b.name = o.name; b.y1 = o.y1; b.set = o.set; b.colour = o.colour; Store.kids[id] = b; Store.save(id); closeDialog(); Portal.draw(); });
   });
 }

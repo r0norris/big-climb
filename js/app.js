@@ -23,12 +23,12 @@ App.home = function () {
     '<section class="ground"><h2>Who is climbing today?</h2><div class="signs">' + KID_IDS.map(function (id) {
       var k = Store.kids[id], st = overall(k);
       return '<button class="sign" data-kid="' + id + '" style="--c:' + esc(k.colour) + '">' + goatSvg({ c: esc(k.colour), stage: st }) + '<span><b>' + esc(k.name) + '</b><small>' + place(st) + '</small></span></button>';
-    }).join('') + '</div>' + (KID_IDS.every(function (id) { return Store.kids[id].name === Store.blank(id).name; }) ? '<p class="hello">Grown-ups: add names, school years and a place to save progress in the parent portal.</p>' : '') + '</section>');
+    }).join('') + '</div>' + (KID_IDS.every(function (id) { return Store.kids[id].name === Store.blank(id).name; }) ? '<p class="hello">Grown-ups: add names, school years and a place to save progress in the parent portal.</p>' : '') + '<p class="addkid"><button class="plain" id="addkid">Add climber</button></p></section>');
   on('[data-kid]', async function (b) {
     var id = App.kid = b.dataset.kid; App.camp();
     if (Store.db) try { var r = K().rev; await Store.pull(id); if (App.kid === id && K().rev !== r && document.body.dataset.view === 'camp') App.camp(); } catch (e) { }
   });
-  on('#parent', function () { Portal.gate(); });
+  on('#parent', function () { Portal.gate(); }); on('#addkid', function () { Portal.gate(function () { Portal.add(App.home); }); });
 };
 
 /* ---------- base camp ---------- */
