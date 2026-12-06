@@ -89,6 +89,7 @@ body[data-stage="5"] .plain, body[data-stage="6"] .plain, body[data-view="portal
 .prize { display: flex; gap: 16px; align-items: center; justify-content: center; margin: 18px 0; }
 .prize .find { width: 84px; height: 84px; margin: 0; }
 
+.lvl { font-weight: 700; margin: 4px 0 12px; }
 .hello, .addkid { text-align: center; margin-top: 18px; }
 .sign:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc(50% - 9px); }
 .stack { display: grid; gap: 14px; margin-top: 12px; }
